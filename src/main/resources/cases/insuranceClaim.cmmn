@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/CMMN/20151109/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/cmmn"
+             targetNamespace="http://example.com/flowable-practice">
+
+  <case id="insuranceClaim" name="Insurance Claim" flowable:initiatorVariableName="initiator">
+    <documentation>CMMN: stages, milestones, sentries (on/if parts), decision task (DMN), process task (BPMN),
+      manual activation + repetition, user event listener, timer event listener, exit criterion.</documentation>
+
+    <casePlanModel id="claimPlanModel" name="Insurance claim" autoComplete="true" flowable:formKey="claimRegistrationForm">
+
+      <planItem id="piRegisterClaim" name="Verify claim details" definitionRef="registerClaim"/>
+      <planItem id="piClaimRegistered" name="Claim registered" definitionRef="claimRegistered">
+        <entryCriterion id="ecClaimRegistered" sentryRef="sentryRegisterDone"/>
+      </planItem>
+      <planItem id="piAssessment" name="Assessment" definitionRef="assessmentStage">
+        <entryCriterion id="ecAssessment" sentryRef="sentryClaimRegistered"/>
+      </planItem>
+      <planItem id="piPayClaim" name="Pay claim" definitionRef="payClaim">
+        <entryCriterion id="ecPayClaim" sentryRef="sentryReadyForPayment"/>
+      </planItem>
+      <planItem id="piClaimPaid" name="Claim paid" definitionRef="claimPaid">
+        <entryCriterion id="ecClaimPaid" sentryRef="sentryPaymentDone"/>
+      </planItem>
+      <planItem id="piSlaTimer" name="SLA timer" definitionRef="slaTimer"/>
+      <planItem id="piEscalateClaim" name="Escalate claim" definitionRef="escalateClaim">
+        <entryCriterion id="ecEscalate" sentryRef="sentrySlaBreached"/>
+      </planItem>
+      <planItem id="piCancelClaim" name="Cancel claim" definitionRef="cancelClaim"/>
+
+      <sentry id="sentryRegisterDone">
+        <planItemOnPart id="opRegisterDone" sourceRef="piRegisterClaim"><standardEvent>complete</standardEvent></planItemOnPart>
+      </sentry>
+      <sentry id="sentryClaimRegistered">
+        <planItemOnPart id="opClaimRegistered" sourceRef="piClaimRegistered"><standardEvent>occur</standardEvent></planItemOnPart>
+      </sentry>
+      <sentry id="sentryReadyForPayment">
+        <planItemOnPart id="opAssessmentDone" sourceRef="piAssessment"><standardEvent>complete</standardEvent></planItemOnPart>
+        <ifPart id="ifApproved">
+          <condition><![CDATA[${vars:equals(claimDecision, 'AUTO_APPROVE') || (vars:equals(claimDecision, 'MANUAL_REVIEW') && vars:equals(manualDecision, 'Approve'))}]]></condition>
+        </ifPart>
+      </sentry>
+      <sentry id="sentryPaymentDone">
+        <planItemOnPart id="opPaymentDone" sourceRef="piPayClaim"><standardEvent>complete</standardEvent></planItemOnPart>
+      </sentry>
+      <sentry id="sentrySlaBreached">
+        <planItemOnPart id="opSlaBreached" sourceRef="piSlaTimer"><standardEvent>occur</standardEvent></planItemOnPart>
+      </sentry>
+      <sentry id="sentryCancelled">
+        <planItemOnPart id="opCancelled" sourceRef="piCancelClaim"><standardEvent>occur</standardEvent></planItemOnPart>
+      </sentry>
+
+      <humanTask id="registerClaim" name="Verify claim details" flowable:candidateGroups="adjusters" flowable:formKey="claimRegistrationForm"/>
+      <milestone id="claimRegistered" name="Claim registered"/>
+
+      <stage id="assessmentStage" name="Assessment" autoComplete="true">
+        <planItem id="piAssessDamage" name="Assess damage" definitionRef="assessDamage"/>
+        <planItem id="piEvaluateClaim" name="Evaluate claim (DMN)" definitionRef="evaluateClaim">
+          <entryCriterion id="ecEvaluate" sentryRef="sentryAssessed"/>
+        </planItem>
+        <planItem id="piManualReview" name="Manual review" definitionRef="manualReview">
+          <entryCriterion id="ecManualReview" sentryRef="sentryNeedsManualReview"/>
+        </planItem>
+        <planItem id="piRequestInfo" name="Request more information" definitionRef="requestMoreInfo">
+          <itemControl>
+            <repetitionRule/>
+            <manualActivationRule/>
+          </itemControl>
+        </planItem>
+
+        <sentry id="sentryAssessed">
+          <planItemOnPart id="opAssessed" sourceRef="piAssessDamage"><standardEvent>complete</standardEvent></planItemOnPart>
+        </sentry>
+        <sentry id="sentryNeedsManualReview">
+          <planItemOnPart id="opEvaluated" sourceRef="piEvaluateClaim"><standardEvent>complete</standardEvent></planItemOnPart>
+          <ifPart id="ifManual"><condition><![CDATA[${vars:equals(claimDecision, 'MANUAL_REVIEW')}]]></condition></ifPart>
+        </sentry>
+
+        <humanTask id="assessDamage" name="Assess damage" flowable:candidateGroups="adjusters" flowable:formKey="assessDamageForm"/>
+        <decisionTask id="evaluateClaim" name="Evaluate claim (DMN)" flowable:throwErrorOnNoHits="false">
+          <decisionRefExpression><![CDATA[claimApprovalDecision]]></decisionRefExpression>
+        </decisionTask>
+        <humanTask id="manualReview" name="Manual claim review" flowable:candidateGroups="managers" flowable:formKey="claimReviewForm"/>
+        <humanTask id="requestMoreInfo" name="Request more information from claimant" flowable:candidateGroups="adjusters"/>
+      </stage>
+
+      <processTask id="payClaim" name="Pay claim (BPMN)" isBlocking="true" flowable:fallbackToDefaultTenant="true">
+        <extensionElements>
+          <flowable:in source="claimId" target="claimId"/>
+          <flowable:in source="claimAmount" target="claimAmount"/>
+          <flowable:out source="paymentReference" target="paymentReference"/>
+        </extensionElements>
+        <processRefExpression><![CDATA[claimPaymentProcess]]></processRefExpression>
+      </processTask>
+      <milestone id="claimPaid" name="Claim paid"/>
+
+      <timerEventListener id="slaTimer" name="SLA 30 minutes">
+        <timerExpression><![CDATA[PT30M]]></timerExpression>
+      </timerEventListener>
+      <humanTask id="escalateClaim" name="Claim SLA breached - follow up" flowable:candidateGroups="managers"/>
+
+      <userEventListener id="cancelClaim" name="Cancel claim"/>
+
+      <exitCriterion id="exitOnCancel" sentryRef="sentryCancelled"/>
+    </casePlanModel>
+  </case>
+</definitions>

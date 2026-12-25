@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://example.com/flowable-practice"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI">
+
+  <message id="cancelLeaveRequest" name="cancelLeaveRequest"/>
+
+  <process id="leaveRequest" name="Leave Request" isExecutable="true">
+    <documentation>User tasks, initiator, loops, non-interrupting timer escalation, execution listener and a message event sub process.</documentation>
+
+    <startEvent id="start" name="Leave requested" flowable:formKey="leaveRequestForm" flowable:initiator="initiator"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="calculateDays"/>
+
+    <scriptTask id="calculateDays" name="Calculate leave days (Groovy)" scriptFormat="groovy" flowable:async="true" flowable:autoStoreVariables="false">
+      <script><![CDATA[
+        import java.time.LocalDate
+        import java.time.ZoneId
+        import java.time.temporal.ChronoUnit
+        def toLocalDate = { v ->
+          if (v instanceof LocalDate) return v
+          if (v instanceof Date) return v.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+          return LocalDate.parse(v.toString().substring(0, 10))
+        }
+        long days = ChronoUnit.DAYS.between(toLocalDate(startDate), toLocalDate(endDate)) + 1
+        execution.setVariable('leaveDays', days)
+      ]]></script>
+    </scriptTask>
+    <sequenceFlow id="f2" sourceRef="calculateDays" targetRef="managerApproval"/>
+
+    <userTask id="managerApproval" name="Approve ${leaveDays} day(s) leave for ${initiator}" flowable:candidateGroups="managers"
+              flowable:formKey="managerApprovalForm">
+      <extensionElements>
+        <flowable:taskListener event="create" delegateExpression="${auditTaskListener}"/>
+        <flowable:taskListener event="complete" expression="${task.setVariable('reviewedBy', task.assignee)}"/>
+      </extensionElements>
+    </userTask>
+    <boundaryEvent id="escalationTimer" name="10 min" attachedToRef="managerApproval" cancelActivity="false">
+      <timerEventDefinition><timeDuration>PT10M</timeDuration></timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="f3" sourceRef="escalationTimer" targetRef="escalateToHr">
+      <extensionElements>
+        <flowable:executionListener event="take" expression="${execution.setVariable('escalated', true)}"/>
+      </extensionElements>
+    </sequenceFlow>
+    <userTask id="escalateToHr" name="Follow up pending leave request of ${initiator}" flowable:candidateGroups="hr"/>
+    <sequenceFlow id="f4" sourceRef="escalateToHr" targetRef="endEscalation"/>
+    <endEvent id="endEscalation" name="Escalation handled"/>
+
+    <sequenceFlow id="f5" sourceRef="managerApproval" targetRef="approvalGateway"/>
+    <exclusiveGateway id="approvalGateway" name="Approved?" default="flowRejected"/>
+    <sequenceFlow id="flowApproved" name="Approve" sourceRef="approvalGateway" targetRef="registerLeave">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${decision == 'Approve'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowRejected" name="Reject" sourceRef="approvalGateway" targetRef="adjustRequest"/>
+
+    <serviceTask id="registerLeave" name="Register leave in HR system" flowable:async="true" flowable:delegateExpression="${notificationDelegate}">
+      <extensionElements>
+        <flowable:field name="message"><flowable:expression><![CDATA[Leave of ${leaveDays} day(s) registered for ${initiator}]]></flowable:expression></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="f6" sourceRef="registerLeave" targetRef="endApproved"/>
+    <endEvent id="endApproved" name="Leave approved"/>
+
+    <userTask id="adjustRequest" name="Adjust your leave request" flowable:assignee="${initiator}" flowable:formKey="leaveAdjustForm"/>
+    <sequenceFlow id="f7" sourceRef="adjustRequest" targetRef="resubmitGateway"/>
+    <exclusiveGateway id="resubmitGateway" name="Resubmit?" default="flowWithdraw"/>
+    <sequenceFlow id="flowResubmit" name="Yes" sourceRef="resubmitGateway" targetRef="calculateDays">
+      <conditionExpression xsi:type="tFormalExpression"><![CDATA[${resubmit == 'Yes'}]]></conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowWithdraw" name="No" sourceRef="resubmitGateway" targetRef="endWithdrawn"/>
+    <endEvent id="endWithdrawn" name="Request withdrawn"/>
+
+    <subProcess id="cancellationHandler" name="Cancellation handler" triggeredByEvent="true">
+      <startEvent id="cancelStart" name="Cancel requested" isInterrupting="true">
+        <messageEventDefinition messageRef="cancelLeaveRequest"/>
+      </startEvent>
+      <sequenceFlow id="c1" sourceRef="cancelStart" targetRef="notifyCancelled"/>
+      <serviceTask id="notifyCancelled" name="Notify cancellation" flowable:async="true" flowable:delegateExpression="${notificationDelegate}">
+        <extensionElements>
+          <flowable:field name="message"><flowable:expression><![CDATA[Leave request of ${initiator} cancelled]]></flowable:expression></flowable:field>
+        </extensionElements>
+      </serviceTask>
+      <sequenceFlow id="c2" sourceRef="notifyCancelled" targetRef="cancelEnd"/>
+      <endEvent id="cancelEnd" name="Cancelled"/>
+    </subProcess>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_leaveRequest">
+    <bpmndi:BPMNPlane bpmnElement="leaveRequest" id="BPMNPlane_leaveRequest">
+      <bpmndi:BPMNShape bpmnElement="cancelStart" id="BPMNShape_cancelStart">
+        <omgdc:Bounds height="30.0" width="30.0" x="20.0" y="535.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="notifyCancelled" id="BPMNShape_notifyCancelled">
+        <omgdc:Bounds height="60.0" width="100.0" x="100.0" y="520.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="cancelEnd" id="BPMNShape_cancelEnd">
+        <omgdc:Bounds height="30.0" width="30.0" x="250.0" y="535.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="registerLeave" id="BPMNShape_registerLeave">
+        <omgdc:Bounds height="60.0" width="100.0" x="470.0" y="160.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="endWithdrawn" id="BPMNShape_endWithdrawn">
+        <omgdc:Bounds height="30.0" width="30.0" x="710.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="escalationTimer" id="BPMNShape_escalationTimer">
+        <omgdc:Bounds height="30.0" width="30.0" x="295.0" y="125.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="start" id="BPMNShape_start">
+        <omgdc:Bounds height="30.0" width="30.0" x="0.0" y="158.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="endApproved" id="BPMNShape_endApproved">
+        <omgdc:Bounds height="30.0" width="30.0" x="625.0" y="215.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="managerApproval" id="BPMNShape_managerApproval">
+        <omgdc:Bounds height="60.0" width="100.0" x="230.0" y="80.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="resubmitGateway" id="BPMNShape_resubmitGateway">
+        <omgdc:Bounds height="40.0" width="40.0" x="620.0" y="75.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="adjustRequest" id="BPMNShape_adjustRequest">
+        <omgdc:Bounds height="60.0" width="100.0" x="470.0" y="0.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="escalateToHr" id="BPMNShape_escalateToHr">
+        <omgdc:Bounds height="60.0" width="100.0" x="0.0" y="380.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="calculateDays" id="BPMNShape_calculateDays">
+        <omgdc:Bounds height="60.0" width="100.0" x="80.0" y="143.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="approvalGateway" id="BPMNShape_approvalGateway">
+        <omgdc:Bounds height="40.0" width="40.0" x="380.0" y="90.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="cancellationHandler" id="BPMNShape_cancellationHandler" isExpanded="true">
+        <omgdc:Bounds height="100.0" width="300.0" x="0.0" y="500.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="endEscalation" id="BPMNShape_endEscalation">
+        <omgdc:Bounds height="30.0" width="30.0" x="150.0" y="395.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="c1" id="BPMNEdge_c1">
+        <omgdi:waypoint x="50.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="62.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="62.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="100.0" y="550.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="c2" id="BPMNEdge_c2">
+        <omgdi:waypoint x="200.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="212.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="212.0" y="550.0"></omgdi:waypoint>
+        <omgdi:waypoint x="250.0" y="550.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f6" id="BPMNEdge_f6">
+        <omgdi:waypoint x="570.0" y="190.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="190.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="230.0"></omgdi:waypoint>
+        <omgdi:waypoint x="625.0" y="230.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f7" id="BPMNEdge_f7">
+        <omgdi:waypoint x="570.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="95.0"></omgdi:waypoint>
+        <omgdi:waypoint x="620.0" y="95.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flowWithdraw" id="BPMNEdge_flowWithdraw">
+        <omgdi:waypoint x="660.0" y="95.0"></omgdi:waypoint>
+        <omgdi:waypoint x="710.0" y="95.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flowResubmit" id="BPMNEdge_flowResubmit">
+        <omgdi:waypoint x="620.0" y="95.0"></omgdi:waypoint>
+        <omgdi:waypoint x="608.0" y="95.0"></omgdi:waypoint>
+        <omgdi:waypoint x="608.0" y="173.0"></omgdi:waypoint>
+        <omgdi:waypoint x="80.0" y="173.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f1" id="BPMNEdge_f1">
+        <omgdi:waypoint x="30.0" y="173.0"></omgdi:waypoint>
+        <omgdi:waypoint x="80.0" y="173.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f2" id="BPMNEdge_f2">
+        <omgdi:waypoint x="180.0" y="160.5"></omgdi:waypoint>
+        <omgdi:waypoint x="192.0" y="160.5"></omgdi:waypoint>
+        <omgdi:waypoint x="192.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="230.0" y="110.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flowRejected" id="BPMNEdge_flowRejected">
+        <omgdi:waypoint x="420.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="30.000000000000007"></omgdi:waypoint>
+        <omgdi:waypoint x="470.0" y="30.000000000000007"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f3" id="BPMNEdge_f3">
+        <omgdi:waypoint x="310.0" y="155.0"></omgdi:waypoint>
+        <omgdi:waypoint x="310.0" y="450.0"></omgdi:waypoint>
+        <omgdi:waypoint x="50.0" y="450.0"></omgdi:waypoint>
+        <omgdi:waypoint x="50.0" y="440.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f4" id="BPMNEdge_f4">
+        <omgdi:waypoint x="100.0" y="410.0"></omgdi:waypoint>
+        <omgdi:waypoint x="150.0" y="410.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f5" id="BPMNEdge_f5">
+        <omgdi:waypoint x="330.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="380.0" y="110.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="flowApproved" id="BPMNEdge_flowApproved">
+        <omgdi:waypoint x="420.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="110.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="190.0"></omgdi:waypoint>
+        <omgdi:waypoint x="470.0" y="190.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -1,0 +1,12 @@
+{
+  "key": "claimRegistrationForm",
+  "name": "Claim registration",
+  "fields": [
+    { "fieldType": "FormField", "id": "claimantName", "name": "Claimant", "type": "text", "required": true },
+    { "fieldType": "FormField", "id": "policyNumber", "name": "Policy number", "type": "text", "required": true },
+    { "fieldType": "FormField", "id": "claimAmount", "name": "Claim amount", "type": "integer", "required": true },
+    { "fieldType": "FormField", "id": "incidentDate", "name": "Incident date", "type": "date", "required": false },
+    { "fieldType": "FormField", "id": "description", "name": "What happened?", "type": "multi-line-text", "required": false }
+  ],
+  "outcomes": []
+}

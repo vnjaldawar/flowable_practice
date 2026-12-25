@@ -1,0 +1,63 @@
+name: flowable-practice
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: flowable
+      POSTGRES_USER: flowable
+      POSTGRES_PASSWORD: flowable
+    ports:
+      - "5432:5432"
+    volumes:
+      - flowable-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flowable -d flowable"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Spring Boot app with the embedded Flowable engines (BPMN, CMMN, DMN, Form, IDM, Event Registry).
+  # It is started first so that it creates the schema and runs all async jobs/timers.
+  practice-app:
+    build: .
+    image: flowable-practice-app:latest
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/flowable
+      DB_USER: flowable
+      DB_PASSWORD: flowable
+      CREDIT_BUREAU_URL: http://localhost:8081/api/mock/credit-bureau
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # Flowable UI 6.8.0 (Modeler, Task, Admin, IDM) on the same database.
+  # Its async executor is switched off: every job/timer is executed by practice-app,
+  # which is the only node that has the Java delegates on its classpath.
+  flowable-ui:
+    image: flowable/flowable-ui:6.8.0
+    environment:
+      SPRING_DATASOURCE_DRIVER-CLASS-NAME: org.postgresql.Driver
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/flowable
+      SPRING_DATASOURCE_USERNAME: flowable
+      SPRING_DATASOURCE_PASSWORD: flowable
+      JAVA_OPTS: >-
+        -Xmx1g
+        -Dflowable.async-executor-activate=false
+        -Dflowable.eventregistry.enable-change-detection=false
+    ports:
+      - "8080:8080"
+    depends_on:
+      practice-app:
+        condition: service_healthy
+
+volumes:
+  flowable-pgdata:

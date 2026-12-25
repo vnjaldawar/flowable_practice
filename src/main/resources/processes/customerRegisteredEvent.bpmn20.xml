@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://example.com/flowable-practice"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI">
+
+  <process id="customerRegisteredEvent" name="Customer Registered (Event Registry start)" isExecutable="true">
+    <startEvent id="start" name="customerRegistered event">
+      <extensionElements>
+        <flowable:eventType><![CDATA[customerRegistered]]></flowable:eventType>
+        <flowable:eventOutParameter source="customerId" target="customerId"/>
+        <flowable:eventOutParameter source="customerName" target="customerName"/>
+        <flowable:eventOutParameter source="segment" target="segment"/>
+      </extensionElements>
+    </startEvent>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="assignAccountManager"/>
+    <userTask id="assignAccountManager" name="Assign account manager for ${customerName} (${segment})" flowable:candidateGroups="sales"/>
+    <sequenceFlow id="f2" sourceRef="assignAccountManager" targetRef="end"/>
+    <endEvent id="end"/>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_customerRegisteredEvent">
+    <bpmndi:BPMNPlane bpmnElement="customerRegisteredEvent" id="BPMNPlane_customerRegisteredEvent">
+      <bpmndi:BPMNShape bpmnElement="start" id="BPMNShape_start">
+        <omgdc:Bounds height="30.0" width="30.0" x="0.0" y="15.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="end" id="BPMNShape_end">
+        <omgdc:Bounds height="30.0" width="30.0" x="230.0" y="15.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="assignAccountManager" id="BPMNShape_assignAccountManager">
+        <omgdc:Bounds height="60.0" width="100.0" x="80.0" y="0.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="f1" id="BPMNEdge_f1">
+        <omgdi:waypoint x="30.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="42.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="42.0" y="30.000000000000007"></omgdi:waypoint>
+        <omgdi:waypoint x="80.0" y="30.000000000000007"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f2" id="BPMNEdge_f2">
+        <omgdi:waypoint x="180.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="192.0" y="30.0"></omgdi:waypoint>
+        <omgdi:waypoint x="192.0" y="30.000000000000004"></omgdi:waypoint>
+        <omgdi:waypoint x="230.0" y="30.000000000000004"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definition_loanRisk" name="Loan risk" namespace="http://www.flowable.org/dmn">
+  <decision id="loanRiskDecision" name="Loan risk decision">
+    <decisionTable id="decisionTable_loanRisk" hitPolicy="FIRST">
+      <input id="input_creditScore" label="Credit score">
+        <inputExpression id="inputExpression_creditScore" typeRef="number"><text>creditScore</text></inputExpression>
+      </input>
+      <input id="input_loanAmount" label="Loan amount">
+        <inputExpression id="inputExpression_loanAmount" typeRef="number"><text>loanAmount</text></inputExpression>
+      </input>
+      <output id="output_riskLevel" label="Risk level" name="riskLevel" typeRef="string"/>
+      <rule id="rule_low">
+        <inputEntry id="r1_i1"><text><![CDATA[>= 700]]></text></inputEntry>
+        <inputEntry id="r1_i2"><text><![CDATA[<= 50000]]></text></inputEntry>
+        <outputEntry id="r1_o1"><text><![CDATA["LOW"]]></text></outputEntry>
+      </rule>
+      <rule id="rule_medium">
+        <inputEntry id="r2_i1"><text><![CDATA[>= 600]]></text></inputEntry>
+        <inputEntry id="r2_i2"><text><![CDATA[<= 200000]]></text></inputEntry>
+        <outputEntry id="r2_o1"><text><![CDATA["MEDIUM"]]></text></outputEntry>
+      </rule>
+      <rule id="rule_high">
+        <inputEntry id="r3_i1"><text><![CDATA[-]]></text></inputEntry>
+        <inputEntry id="r3_i2"><text><![CDATA[-]]></text></inputEntry>
+        <outputEntry id="r3_o1"><text><![CDATA["HIGH"]]></text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

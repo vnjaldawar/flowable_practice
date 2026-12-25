@@ -1,0 +1,12 @@
+{
+  "key": "leaveAdjustForm",
+  "name": "Adjust leave request",
+  "fields": [
+    { "fieldType": "FormField", "id": "managerComment", "name": "Manager comment", "type": "multi-line-text", "readOnly": true },
+    { "fieldType": "FormField", "id": "startDate", "name": "First day", "type": "date", "required": true },
+    { "fieldType": "FormField", "id": "endDate", "name": "Last day", "type": "date", "required": true },
+    { "fieldType": "OptionFormField", "id": "resubmit", "name": "Resubmit?", "type": "radio-buttons", "required": true,
+      "options": [ { "id": "Yes", "name": "Yes" }, { "id": "No", "name": "No" } ] }
+  ],
+  "outcomes": []
+}

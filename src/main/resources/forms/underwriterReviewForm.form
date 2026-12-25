@@ -1,0 +1,14 @@
+{
+  "key": "underwriterReviewForm",
+  "name": "Loan review",
+  "fields": [
+    { "fieldType": "FormField", "id": "applicantName", "name": "Applicant", "type": "text", "readOnly": true },
+    { "fieldType": "FormField", "id": "loanAmount", "name": "Loan amount", "type": "integer", "readOnly": true },
+    { "fieldType": "FormField", "id": "creditScore", "name": "Credit score", "type": "integer", "readOnly": true },
+    { "fieldType": "FormField", "id": "riskLevel", "name": "Risk level (DMN)", "type": "text", "readOnly": true },
+    { "fieldType": "OptionFormField", "id": "decision", "name": "Decision", "type": "dropdown", "required": true, "hasEmptyValue": true,
+      "options": [ { "name": "Choose one..." }, { "id": "Approve", "name": "Approve" }, { "id": "Reject", "name": "Reject" } ] },
+    { "fieldType": "FormField", "id": "reviewComment", "name": "Comment", "type": "multi-line-text", "required": false }
+  ],
+  "outcomes": []
+}

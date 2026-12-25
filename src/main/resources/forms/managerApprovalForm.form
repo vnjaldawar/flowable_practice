@@ -1,0 +1,15 @@
+{
+  "key": "managerApprovalForm",
+  "name": "Leave approval",
+  "fields": [
+    { "fieldType": "FormField", "id": "initiator", "name": "Employee", "type": "text", "readOnly": true },
+    { "fieldType": "FormField", "id": "startDate", "name": "First day", "type": "date", "readOnly": true },
+    { "fieldType": "FormField", "id": "endDate", "name": "Last day", "type": "date", "readOnly": true },
+    { "fieldType": "FormField", "id": "leaveDays", "name": "Days", "type": "integer", "readOnly": true },
+    { "fieldType": "FormField", "id": "reason", "name": "Reason", "type": "multi-line-text", "readOnly": true },
+    { "fieldType": "OptionFormField", "id": "decision", "name": "Decision", "type": "dropdown", "required": true, "hasEmptyValue": true,
+      "options": [ { "name": "Choose one..." }, { "id": "Approve", "name": "Approve" }, { "id": "Reject", "name": "Reject" } ] },
+    { "fieldType": "FormField", "id": "managerComment", "name": "Comment", "type": "multi-line-text", "required": false }
+  ],
+  "outcomes": []
+}

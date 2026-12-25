@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" id="definition_claimApproval" name="Claim approval" namespace="http://www.flowable.org/dmn">
+  <decision id="claimApprovalDecision" name="Claim approval decision">
+    <decisionTable id="decisionTable_claimApproval" hitPolicy="UNIQUE">
+      <input id="input_claimAmount" label="Claim amount">
+        <inputExpression id="inputExpression_claimAmount" typeRef="number"><text>claimAmount</text></inputExpression>
+      </input>
+      <input id="input_damageSeverity" label="Damage severity">
+        <inputExpression id="inputExpression_damageSeverity" typeRef="string"><text>damageSeverity</text></inputExpression>
+      </input>
+      <output id="output_claimDecision" label="Claim decision" name="claimDecision" typeRef="string"/>
+      <rule id="rule_auto">
+        <inputEntry id="r1_i1"><text><![CDATA[< 5000]]></text></inputEntry>
+        <inputEntry id="r1_i2"><text><![CDATA[!= "Total loss"]]></text></inputEntry>
+        <outputEntry id="r1_o1"><text><![CDATA["AUTO_APPROVE"]]></text></outputEntry>
+      </rule>
+      <rule id="rule_manual">
+        <inputEntry id="r2_i1"><text><![CDATA[>= 5000]]></text></inputEntry>
+        <inputEntry id="r2_i2"><text><![CDATA[!= "Total loss"]]></text></inputEntry>
+        <outputEntry id="r2_o1"><text><![CDATA["MANUAL_REVIEW"]]></text></outputEntry>
+      </rule>
+      <rule id="rule_reject">
+        <inputEntry id="r3_i1"><text><![CDATA[-]]></text></inputEntry>
+        <inputEntry id="r3_i2"><text><![CDATA[== "Total loss"]]></text></inputEntry>
+        <outputEntry id="r3_o1"><text><![CDATA["REJECT"]]></text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+</definitions>

@@ -1,0 +1,11 @@
+{
+  "key": "claimReviewForm",
+  "name": "Claim manual review",
+  "fields": [
+    { "fieldType": "FormField", "id": "claimAmount", "name": "Claim amount", "type": "integer", "readOnly": true },
+    { "fieldType": "FormField", "id": "damageSeverity", "name": "Damage severity", "type": "text", "readOnly": true },
+    { "fieldType": "OptionFormField", "id": "manualDecision", "name": "Decision", "type": "dropdown", "required": true, "hasEmptyValue": true,
+      "options": [ { "name": "Choose one..." }, { "id": "Approve", "name": "Approve" }, { "id": "Reject", "name": "Reject" } ] }
+  ],
+  "outcomes": []
+}

@@ -1,0 +1,12 @@
+{
+  "key": "customerRegistered",
+  "name": "Customer registered",
+  "correlationParameters": [
+    { "name": "customerId", "type": "string" }
+  ],
+  "payload": [
+    { "name": "customerId", "type": "string" },
+    { "name": "customerName", "type": "string" },
+    { "name": "segment", "type": "string" }
+  ]
+}

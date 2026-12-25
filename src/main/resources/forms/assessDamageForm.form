@@ -1,0 +1,11 @@
+{
+  "key": "assessDamageForm",
+  "name": "Damage assessment",
+  "fields": [
+    { "fieldType": "FormField", "id": "claimAmount", "name": "Claim amount", "type": "integer", "readOnly": true },
+    { "fieldType": "OptionFormField", "id": "damageSeverity", "name": "Damage severity", "type": "dropdown", "required": true, "hasEmptyValue": true,
+      "options": [ { "name": "Choose one..." }, { "id": "Minor", "name": "Minor" }, { "id": "Major", "name": "Major" }, { "id": "Total loss", "name": "Total loss" } ] },
+    { "fieldType": "FormField", "id": "assessorNotes", "name": "Notes", "type": "multi-line-text", "required": false }
+  ],
+  "outcomes": []
+}

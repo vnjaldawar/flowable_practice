@@ -1,0 +1,13 @@
+{
+  "key": "loanApplicationForm",
+  "name": "Loan application",
+  "description": "Start form of the loanApplication process",
+  "fields": [
+    { "fieldType": "FormField", "id": "applicantName", "name": "Applicant name", "type": "text", "required": true, "placeholder": "Try 'Alice', 'Average Joe' or 'Risky Rick'" },
+    { "fieldType": "FormField", "id": "loanAmount", "name": "Loan amount", "type": "integer", "required": true },
+    { "fieldType": "FormField", "id": "monthlyIncome", "name": "Monthly income", "type": "integer", "required": false },
+    { "fieldType": "OptionFormField", "id": "loanPurpose", "name": "Purpose", "type": "dropdown", "required": true, "hasEmptyValue": true,
+      "options": [ { "name": "Choose one..." }, { "id": "Home", "name": "Home" }, { "id": "Car", "name": "Car" }, { "id": "Education", "name": "Education" }, { "id": "Other", "name": "Other" } ] }
+  ],
+  "outcomes": []
+}

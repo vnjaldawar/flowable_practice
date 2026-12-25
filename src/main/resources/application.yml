@@ -1,0 +1,44 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: flowable-practice
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/flowable}
+    username: ${DB_USER:flowable}
+    password: ${DB_PASSWORD:flowable}
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+flowable:
+  database-schema-update: true
+  async-executor-activate: true
+  history-level: full
+  eventregistry:
+    enable-change-detection: true
+  process:
+    async:
+      executor:
+        default-async-job-acquire-wait-time: PT2S
+        default-timer-job-acquire-wait-time: PT5S
+
+app:
+  credit-bureau-url: ${CREDIT_BUREAU_URL:http://localhost:8081/api/mock/credit-bureau}
+  demo-user-password: ${DEMO_USER_PASSWORD:test}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,flowable
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  packages-to-scan: com.example.flowablepractice.web
+
+logging:
+  level:
+    com.example.flowablepractice: INFO

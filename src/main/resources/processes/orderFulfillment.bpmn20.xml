@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://example.com/flowable-practice"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI">
+
+  <message id="paymentReceived" name="paymentReceived"/>
+  <signal id="orderShipped" name="orderShipped" flowable:scope="global"/>
+  <error id="PACKAGING_FAILED" errorCode="PACKAGING_FAILED"/>
+
+  <process id="orderFulfillment" name="Order Fulfillment" isExecutable="true">
+    <documentation>Multi-instance, compensation, event-based gateway, message/timer catch events, inclusive gateway,
+      embedded sub process with error boundary, call activity and signal throw.</documentation>
+
+    <startEvent id="start" name="Order placed"/>
+    <sequenceFlow id="f1" sourceRef="start" targetRef="reserveInventory"/>
+
+    <serviceTask id="reserveInventory" name="Reserve inventory" flowable:async="true" flowable:expression="${inventoryService.reserve(execution)}"/>
+    <boundaryEvent id="reservationCompensation" attachedToRef="reserveInventory">
+      <compensateEventDefinition/>
+    </boundaryEvent>
+    <serviceTask id="releaseInventory" name="Release inventory" isForCompensation="true" flowable:expression="${inventoryService.release(execution)}"/>
+    <sequenceFlow id="f2" sourceRef="reserveInventory" targetRef="pickItems"/>
+
+    <serviceTask id="pickItems" name="Pick item" flowable:async="true" flowable:delegateExpression="${orderItemDelegate}">
+      <multiInstanceLoopCharacteristics isSequential="false" flowable:collection="${items}" flowable:elementVariable="item">
+        <completionCondition>${nrOfCompletedInstances == nrOfInstances}</completionCondition>
+      </multiInstanceLoopCharacteristics>
+    </serviceTask>
+    <sequenceFlow id="f3" sourceRef="pickItems" targetRef="awaitPayment"/>
+
+    <eventBasedGateway id="awaitPayment" name="Wait for payment"/>
+    <sequenceFlow id="f4" sourceRef="awaitPayment" targetRef="paymentReceivedEvent"/>
+    <sequenceFlow id="f5" sourceRef="awaitPayment" targetRef="paymentTimeout"/>
+    <intermediateCatchEvent id="paymentReceivedEvent" name="Payment received">
+      <messageEventDefinition messageRef="paymentReceived"/>
+    </intermediateCatchEvent>
+    <intermediateCatchEvent id="paymentTimeout" name="10 min without payment">
+      <timerEventDefinition><timeDuration>PT10M</timeDuration></timerEventDefinition>
+    </intermediateCatchEvent>
+
+    <sequenceFlow id="f6" sourceRef="paymentTimeout" targetRef="compensateOrder"/>
+    <intermediateThrowEvent id="compensateOrder" name="Undo reservation">
+      <compensateEventDefinition/>
+    </intermediateThrowEvent>
+    <sequenceFlow id="f7" sourceRef="compensateOrder" targetRef="notifyOrderCancelled"/>
+    <serviceTask id="notifyOrderCancelled" name="Notify order cancelled" flowable:async="true" flowable:delegateExpression="${notificationDelegate}">
+      <extensionElements>
+        <flowable:field name="message"><flowable:expression><![CDATA[Order ${orderId} cancelled: payment not received]]></flowable:expression></flowable:field>
+      </extensionElements>
+    </serviceTask>
+    <sequenceFlow id="f8" sourceRef="notifyOrderCancelled" targetRef="endCancelled"/>
+    <endEvent id="endCancelled" name="Order cancelled"/>
+
+    <sequenceFlow id="f9" sourceRef="paymentReceivedEvent" targetRef="packaging"/>
+    <subProcess id="packaging" name="Packaging">
+      <startEvent id="packagingStart"/>
+      <sequenceFlow id="p1" sourceRef="packagingStart" targetRef="packingFork"/>
+      <inclusiveGateway id="packingFork" name="Packing options"/>
+      <sequenceFlow id="pGift" name="gift wrap" sourceRef="packingFork" targetRef="giftWrap">
+        <conditionExpression xsi:type="tFormalExpression"><![CDATA[${giftWrap}]]></conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="pExpress" name="express" sourceRef="packingFork" targetRef="expressLabel">
+        <conditionExpression xsi:type="tFormalExpression"><![CDATA[${express}]]></conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="pStandard" name="standard" sourceRef="packingFork" targetRef="standardLabel">
+        <conditionExpression xsi:type="tFormalExpression"><![CDATA[${!express}]]></conditionExpression>
+      </sequenceFlow>
+      <userTask id="giftWrap" name="Gift wrap order ${orderId}" flowable:candidateGroups="warehouse"/>
+      <serviceTask id="expressLabel" name="Print express label" flowable:expression="${execution.setVariable('shippingMethod', 'EXPRESS')}"/>
+      <serviceTask id="standardLabel" name="Print standard label" flowable:expression="${execution.setVariable('shippingMethod', 'STANDARD')}"/>
+      <sequenceFlow id="p2" sourceRef="giftWrap" targetRef="packingJoin"/>
+      <sequenceFlow id="p3" sourceRef="expressLabel" targetRef="packingJoin"/>
+      <sequenceFlow id="p4" sourceRef="standardLabel" targetRef="packingJoin"/>
+      <inclusiveGateway id="packingJoin"/>
+      <sequenceFlow id="p5" sourceRef="packingJoin" targetRef="qualityCheck"/>
+      <serviceTask id="qualityCheck" name="Quality check" flowable:async="true" flowable:delegateExpression="${qualityCheckDelegate}"/>
+      <sequenceFlow id="p6" sourceRef="qualityCheck" targetRef="packagingEnd"/>
+      <endEvent id="packagingEnd"/>
+    </subProcess>
+    <boundaryEvent id="packagingFailed" name="Packaging failed" attachedToRef="packaging">
+      <errorEventDefinition errorRef="PACKAGING_FAILED"/>
+    </boundaryEvent>
+    <sequenceFlow id="f10" sourceRef="packagingFailed" targetRef="repackage"/>
+    <userTask id="repackage" name="Repackage order ${orderId}" flowable:candidateGroups="warehouse"/>
+    <sequenceFlow id="f11" sourceRef="repackage" targetRef="packaging"/>
+
+    <sequenceFlow id="f12" sourceRef="packaging" targetRef="shipOrder"/>
+    <callActivity id="shipOrder" name="Ship order" calledElement="shipmentProcess" flowable:inheritBusinessKey="true">
+      <extensionElements>
+        <flowable:in source="orderId" target="orderId"/>
+        <flowable:in source="shippingMethod" target="shippingMethod"/>
+        <flowable:in sourceExpression="${execution.getVariable('simulateCarrierOutage') == true}" target="simulateCarrierOutage"/>
+        <flowable:out source="trackingNumber" target="trackingNumber"/>
+      </extensionElements>
+    </callActivity>
+    <sequenceFlow id="f13" sourceRef="shipOrder" targetRef="announceShipped"/>
+    <intermediateThrowEvent id="announceShipped" name="Order shipped">
+      <signalEventDefinition signalRef="orderShipped"/>
+    </intermediateThrowEvent>
+    <sequenceFlow id="f14" sourceRef="announceShipped" targetRef="endCompleted"/>
+    <endEvent id="endCompleted" name="Order completed"/>
+
+    <association id="a1" sourceRef="reservationCompensation" targetRef="releaseInventory" associationDirection="One"/>
+  </process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_orderFulfillment">
+    <bpmndi:BPMNPlane bpmnElement="orderFulfillment" id="BPMNPlane_orderFulfillment">
+      <bpmndi:BPMNShape bpmnElement="standardLabel" id="BPMNShape_standardLabel">
+        <omgdc:Bounds height="60.0" width="100.0" x="810.0" y="9.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="qualityCheck" id="BPMNShape_qualityCheck">
+        <omgdc:Bounds height="60.0" width="100.0" x="1050.0" y="169.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="expressLabel" id="BPMNShape_expressLabel">
+        <omgdc:Bounds height="60.0" width="100.0" x="810.0" y="169.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packagingEnd" id="BPMNShape_packagingEnd">
+        <omgdc:Bounds height="30.0" width="30.0" x="1200.0" y="184.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packagingStart" id="BPMNShape_packagingStart">
+        <omgdc:Bounds height="30.0" width="30.0" x="640.0" y="184.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="giftWrap" id="BPMNShape_giftWrap">
+        <omgdc:Bounds height="60.0" width="100.0" x="810.0" y="329.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packingJoin" id="BPMNShape_packingJoin">
+        <omgdc:Bounds height="40.0" width="40.0" x="960.0" y="179.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packingFork" id="BPMNShape_packingFork">
+        <omgdc:Bounds height="40.0" width="40.0" x="720.0" y="179.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="shipOrder" id="BPMNShape_shipOrder">
+        <omgdc:Bounds height="60.0" width="100.0" x="1300.0" y="170.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="releaseInventory" id="BPMNShape_releaseInventory">
+        <omgdc:Bounds height="60.0" width="100.0" x="0.0" y="611.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="repackage" id="BPMNShape_repackage">
+        <omgdc:Bounds height="60.0" width="100.0" x="470.0" y="245.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="start" id="BPMNShape_start">
+        <omgdc:Bounds height="30.0" width="30.0" x="0.0" y="260.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packaging" id="BPMNShape_packaging" isExpanded="true">
+        <omgdc:Bounds height="420.0" width="630.0" x="620.0" y="-11.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="paymentTimeout" id="BPMNShape_paymentTimeout">
+        <omgdc:Bounds height="30.0" width="30.0" x="505.0" y="405.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="compensateOrder" id="BPMNShape_compensateOrder">
+        <omgdc:Bounds height="30.0" width="30.0" x="920.0" y="509.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="endCompleted" id="BPMNShape_endCompleted">
+        <omgdc:Bounds height="30.0" width="30.0" x="1530.0" y="187.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="notifyOrderCancelled" id="BPMNShape_notifyOrderCancelled">
+        <omgdc:Bounds height="60.0" width="100.0" x="1300.0" y="491.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="awaitPayment" id="BPMNShape_awaitPayment">
+        <omgdc:Bounds height="40.0" width="40.0" x="380.0" y="255.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="endCancelled" id="BPMNShape_endCancelled">
+        <omgdc:Bounds height="30.0" width="30.0" x="1450.0" y="506.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="announceShipped" id="BPMNShape_announceShipped">
+        <omgdc:Bounds height="30.0" width="30.0" x="1450.0" y="187.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="packagingFailed" id="BPMNShape_packagingFailed">
+        <omgdc:Bounds height="30.0" width="30.0" x="1109.0" y="394.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="reservationCompensation" id="BPMNShape_reservationCompensation">
+        <omgdc:Bounds height="30.0" width="30.0" x="145.0" y="290.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="pickItems" id="BPMNShape_pickItems">
+        <omgdc:Bounds height="60.0" width="100.0" x="230.0" y="245.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="paymentReceivedEvent" id="BPMNShape_paymentReceivedEvent">
+        <omgdc:Bounds height="30.0" width="30.0" x="505.0" y="115.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape bpmnElement="reserveInventory" id="BPMNShape_reserveInventory">
+        <omgdc:Bounds height="60.0" width="100.0" x="80.0" y="245.0"></omgdc:Bounds>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge bpmnElement="p1" id="BPMNEdge_p1">
+        <omgdi:waypoint x="670.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="720.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="p2" id="BPMNEdge_p2">
+        <omgdi:waypoint x="910.0" y="359.0"></omgdi:waypoint>
+        <omgdi:waypoint x="922.0" y="359.0"></omgdi:waypoint>
+        <omgdi:waypoint x="922.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="960.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="p3" id="BPMNEdge_p3">
+        <omgdi:waypoint x="910.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="960.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="p4" id="BPMNEdge_p4">
+        <omgdi:waypoint x="910.0" y="39.0"></omgdi:waypoint>
+        <omgdi:waypoint x="922.0" y="39.0"></omgdi:waypoint>
+        <omgdi:waypoint x="922.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="960.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="pStandard" id="BPMNEdge_pStandard">
+        <omgdi:waypoint x="760.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="772.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="772.0" y="39.00000000000001"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="39.00000000000001"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="p5" id="BPMNEdge_p5">
+        <omgdi:waypoint x="1000.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1050.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="pExpress" id="BPMNEdge_pExpress">
+        <omgdi:waypoint x="760.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="p6" id="BPMNEdge_p6">
+        <omgdi:waypoint x="1150.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1200.0" y="199.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="pGift" id="BPMNEdge_pGift">
+        <omgdi:waypoint x="760.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="772.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="772.0" y="359.0"></omgdi:waypoint>
+        <omgdi:waypoint x="810.0" y="359.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f10" id="BPMNEdge_f10">
+        <omgdi:waypoint x="1124.0" y="424.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1124.0" y="434.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="434.0"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="349.5"></omgdi:waypoint>
+        <omgdi:waypoint x="520.0" y="305.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f12" id="BPMNEdge_f12">
+        <omgdi:waypoint x="1250.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1262.0" y="199.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1262.0" y="200.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1300.0" y="200.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f11" id="BPMNEdge_f11">
+        <omgdi:waypoint x="570.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="199.00000000000003"></omgdi:waypoint>
+        <omgdi:waypoint x="620.0" y="199.00000000000003"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f14" id="BPMNEdge_f14">
+        <omgdi:waypoint x="1480.0" y="202.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1530.0" y="202.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f13" id="BPMNEdge_f13">
+        <omgdi:waypoint x="1400.0" y="200.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1412.0" y="200.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1412.0" y="202.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1450.0" y="202.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f1" id="BPMNEdge_f1">
+        <omgdi:waypoint x="30.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="80.0" y="275.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f2" id="BPMNEdge_f2">
+        <omgdi:waypoint x="180.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="230.0" y="275.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f3" id="BPMNEdge_f3">
+        <omgdi:waypoint x="330.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="380.0" y="275.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f4" id="BPMNEdge_f4">
+        <omgdi:waypoint x="420.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="505.0" y="130.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f5" id="BPMNEdge_f5">
+        <omgdi:waypoint x="420.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="275.0"></omgdi:waypoint>
+        <omgdi:waypoint x="432.0" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="505.0" y="420.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f6" id="BPMNEdge_f6">
+        <omgdi:waypoint x="535.0" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="420.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="524.0"></omgdi:waypoint>
+        <omgdi:waypoint x="920.0" y="524.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f7" id="BPMNEdge_f7">
+        <omgdi:waypoint x="950.0" y="524.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1262.0" y="524.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1262.0" y="521.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1300.0" y="521.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f8" id="BPMNEdge_f8">
+        <omgdi:waypoint x="1400.0" y="521.0"></omgdi:waypoint>
+        <omgdi:waypoint x="1450.0" y="521.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="f9" id="BPMNEdge_f9">
+        <omgdi:waypoint x="535.0" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="130.0"></omgdi:waypoint>
+        <omgdi:waypoint x="582.0" y="199.00000000000003"></omgdi:waypoint>
+        <omgdi:waypoint x="620.0" y="199.00000000000003"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge bpmnElement="a1" id="BPMNEdge_a1">
+        <omgdi:waypoint x="160.0" y="320.0"></omgdi:waypoint>
+        <omgdi:waypoint x="160.0" y="681.0"></omgdi:waypoint>
+        <omgdi:waypoint x="50.0" y="681.0"></omgdi:waypoint>
+        <omgdi:waypoint x="50.0" y="671.0"></omgdi:waypoint>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</definitions>

@@ -1,0 +1,12 @@
+{
+  "key": "leaveRequestForm",
+  "name": "Leave request",
+  "fields": [
+    { "fieldType": "FormField", "id": "startDate", "name": "First day", "type": "date", "required": true },
+    { "fieldType": "FormField", "id": "endDate", "name": "Last day", "type": "date", "required": true },
+    { "fieldType": "OptionFormField", "id": "leaveType", "name": "Leave type", "type": "radio-buttons", "required": true,
+      "options": [ { "id": "Vacation", "name": "Vacation" }, { "id": "Sick", "name": "Sick" }, { "id": "Unpaid", "name": "Unpaid" } ] },
+    { "fieldType": "FormField", "id": "reason", "name": "Reason", "type": "multi-line-text", "required": false }
+  ],
+  "outcomes": []
+}

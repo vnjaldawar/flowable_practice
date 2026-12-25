@@ -1,0 +1,13 @@
+{
+  "key": "customerChannel",
+  "category": "channel",
+  "name": "Customer channel",
+  "description": "Inbound channel backed by the customerEventAdapter Spring bean (push events via POST /api/events/customers). Registered in memory by CustomerChannelRegistrar, not deployed, so that Flowable UI (no such bean) can share the database.",
+  "channelType": "inbound",
+  "type": "expression",
+  "deserializerType": "json",
+  "adapterDelegateExpression": "${customerEventAdapter}",
+  "channelEventKeyDetection": {
+    "fixedValue": "customerRegistered"
+  }
+}
